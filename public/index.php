@@ -7,11 +7,11 @@ session_start();
 
 $config = require __DIR__ . '/../app/config/config.php';
 
-// Connexion à la base (créée seulement à la première utilisation).
-Flight::register('db', \flight\database\SimplePdo::class, [
-    $config['db']['dsn'], $config['db']['user'], $config['db']['pass'],
-]);
-
+// Connexion SQLite (fichier créé à la première utilisation).
+// Les clés étrangères (ON DELETE CASCADE) sont désactivées par défaut : on les active à chaque connexion.
+Flight::register('db', \flight\database\SimplePdo::class, [ $config['db']['dsn'] ], function ($db) {
+    $db->exec('PRAGMA foreign_keys = ON');
+});
 
 Flight::set('flight.views.path', __DIR__ . '/../app/views');
 Flight::set('flight.log_errors', true);

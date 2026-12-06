@@ -1,12 +1,9 @@
 # Dépendances
 /vendor/
 
-# Configuration locale (mots de passe) : on versionne seulement config.example.php
-/app/config/config.php
 .env
 
 # Fichiers générés
-/storage/*
 !/storage/.gitkeep
 *.log
 

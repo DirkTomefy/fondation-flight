@@ -1,7 +1,7 @@
 # ColocDépenses : partage des dépenses de colocation en Flight PHP
 
 - **Équipe** : Tomefy et Tsimbina, répartition par fonctionnalité.
-- **Stack** : PHP 8, Flight v3 (`flightphp/core`), `SimplePdo`, MySQL/MariaDB, vues PHP natives, un fichier CSS. Pas de framework JS.
+- **Stack** : PHP 8, Flight v3 (`flightphp/core`), `SimplePdo`, SQLite (fichier `storage/database.sqlite`, aucun serveur), vues PHP natives, un fichier CSS. Pas de framework JS.
 - **Durée** : 2 jours, 3 h par jour et par personne (180 min).
 - **Règle** : si le temps manque, faire seulement les P1.
 - **Base de départ** : squelette MVC écrit à la main (pas de code de référence).
@@ -19,7 +19,7 @@ Calcul : part = total des dépenses non contestées et non supprimées de la pé
 ```
 public/index.php          point d'entrée
 public/style.css
-app/config/config.php     config locale (non commitée) + config.example.php
+app/config/config.php     configuration commitée (DSN SQLite, sans secret)
 app/config/routes.php
 app/controllers/
 app/models/
@@ -28,6 +28,7 @@ app/views/                layout.php, partials/, auth/, expenses/, dashboard/, p
 sql/schema.sql
 sql/seed.php
 storage/mails.log
+storage/database.sqlite   base locale (non commitée, chacun recrée la sienne)
 ```
 
 ## Suivi du temps : règles
@@ -40,14 +41,16 @@ storage/mails.log
 
 ## Modèle de données
 
+SQLite n'a pas de `ENUM`, de `DATETIME` ni de `DECIMAL` : énumérations en `TEXT` avec `CHECK`, dates en `TEXT` (`YYYY-MM-DD` ou `YYYY-MM-DD HH:MM:SS`), montants en centimes (`INTEGER`). Voir `docs/02-base-de-donnees.md`.
+
 | Table | Champs |
 |---|---|
-| `users` | `id`, `name` VARCHAR(80), `email` VARCHAR(150) UNIQUE, `password_hash` VARCHAR(255), `role` ENUM('user','admin') défaut 'user', `email_verified_at` DATETIME NULL, `per_page` INT défaut 10, `failed_attempts` INT défaut 0, `locked_until` DATETIME NULL, `created_at` |
-| `expenses` | `id`, `user_id` FK users (payeur), `title` VARCHAR(120), `amount` DECIMAL(10,2), `category` ENUM('courses','loyer','factures','autre') défaut 'courses', `status` ENUM('a_verifier','validee','contestee') défaut 'a_verifier', `spent_on` DATE, `note` TEXT NULL, `created_at`, `updated_at`, `deleted_at` DATETIME NULL |
+| `users` | `id` INTEGER PK AUTOINCREMENT, `name` TEXT, `email` TEXT UNIQUE, `password_hash` TEXT, `role` TEXT CHECK ('user','admin') défaut 'user', `email_verified_at` TEXT NULL, `per_page` INTEGER défaut 10, `failed_attempts` INTEGER défaut 0, `locked_until` TEXT NULL, `created_at` TEXT défaut CURRENT_TIMESTAMP |
+| `expenses` | `id`, `user_id` FK users (payeur), `title` TEXT, `amount_cents` INTEGER, `category` TEXT CHECK ('courses','loyer','factures','autre') défaut 'courses', `status` TEXT CHECK ('a_verifier','validee','contestee') défaut 'a_verifier', `spent_on` TEXT (date), `note` TEXT NULL, `created_at`, `updated_at` TEXT NULL, `deleted_at` TEXT NULL |
 | `comments` | `id`, `expense_id` FK expenses ON DELETE CASCADE, `user_id` FK users, `body` TEXT, `created_at` |
-| `expense_history` | `id`, `expense_id` FK expenses ON DELETE CASCADE, `user_id` FK users, `action` VARCHAR(50), `details` VARCHAR(255), `created_at` |
-| `tokens` | `id`, `user_id` FK users ON DELETE CASCADE, `type` ENUM('reset','verify'), `token_hash` CHAR(64), `new_email` VARCHAR(150) NULL, `expires_at` DATETIME, `used_at` DATETIME NULL |
-| `journal` | `id`, `user_id`, `action` VARCHAR(50), `target` VARCHAR(100), `created_at` (aucune clé étrangère vers `expenses` : la trace survit à la suppression) |
+| `expense_history` | `id`, `expense_id` FK expenses ON DELETE CASCADE, `user_id` FK users, `action` TEXT, `details` TEXT, `created_at` |
+| `tokens` | `id`, `user_id` FK users ON DELETE CASCADE, `type` TEXT CHECK ('reset','verify'), `token_hash` TEXT, `new_email` TEXT NULL, `expires_at` TEXT, `used_at` TEXT NULL |
+| `journal` | `id`, `user_id` INTEGER, `action` TEXT, `target` TEXT, `created_at` (aucune clé étrangère vers `expenses` : la trace survit à la suppression) |
 
 ---
 
@@ -86,16 +89,16 @@ storage/mails.log
 |---|---|---|---|---|---|---|---|
 | J1-01 | Installer `composer`, `composer require flightphp/core`, autoload PSR-4 `App\\`, `public/index.php`, `routes.php`, dépôt git partagé : la page `/` répond | — | Tomefy | P1 | 15 | | ✔ |
 | J1-02 | `layout.php` + helper `view()` qui injecte le contenu de la page, `style.css` minimal | J1-01 | Tomefy | P1 | 15 | | ✔ |
-| J1-03 | `CsrfMiddleware` + helper `csrf_field()`, appliqué à tous les POST | J1-02 | Tomefy | P1 | 15 | | Non finie |
+| J1-03 | `CsrfMiddleware` + helper `csrf_field()`, appliqué à tous les POST | J1-02 | Tomefy | P1 | 15 | | ✔ |
 | J1-04 | Inscription : formulaire, validation serveur, `password_hash`, e-mail unique, rôle fixé par le serveur | J1-03, ⚠ J1-11 (Tsimbina), J1-12 (Tsimbina) | Tomefy | P1 | 20 | | |
 | J1-05 | Connexion/déconnexion : `password_verify`, `session_regenerate_id`, message d'erreur générique, session expirée après 30 min d'inactivité | J1-04 | Tomefy | P1 | 15 | | |
 | J1-06 | Limite de tentatives : 5 échecs bloquent 15 min (`failed_attempts`, `locked_until`) | J1-05 | Tomefy | P2 | 15 | | |
 | J1-07 | `AuthMiddleware` et `AdminMiddleware` sur des groupes de routes, rôle relu en base, réponse 403 | J1-05 | Tomefy | P1 | 20 | | |
 | J1-08 | Menu différent selon le rôle, lien actif, fil d'Ariane (variable `$breadcrumb`), page d'accueil | J1-07 | Tomefy | P1 | 10 | | |
 | J1-09 | Pages 404 et 500 avec `Flight::map('notFound')` et `Flight::map('error')` : aucune erreur technique affichée, détail écrit dans le log | J1-02 | Tomefy | P1 | 10 | | |
-| J1-10 | Installer MariaDB et `php-mysqlnd`, créer la base `coloc` et un utilisateur dédié (chaque machine) | — | Tsimbina | P1 | 10 | | |
-| J1-11 | `sql/schema.sql` : les 6 tables avec clés étrangères et index sur `spent_on`, `user_id`, `deleted_at` | J1-10 | Tsimbina | P1 | 20 | | |
-| J1-12 | `config.php` ignoré par git + `config.example.php`, `Flight::register('db', SimplePdo)` | J1-10, ⚠ J1-01 (Tomefy) | Tsimbina | P1 | 5 | | |
+| J1-10 | Vérifier `php -m \| grep sqlite`, installer le client `sqlite3` (facultatif), créer `storage/database.sqlite` vide (chaque machine) | — | Tsimbina | P1 | 5 | | |
+| J1-11 | `sql/schema.sql` : les 6 tables (types SQLite, `CHECK`, clés étrangères) et index sur `spent_on`, `user_id`, `deleted_at`, import avec `sqlite3 storage/database.sqlite < sql/schema.sql` | J1-10 | Tsimbina | P1 | 20 | | |
+| J1-12 | `config.php` commité (DSN `sqlite:`, sans mot de passe), `Flight::register('db', SimplePdo)` avec `PRAGMA foreign_keys = ON` | J1-10, ⚠ J1-01 (Tomefy) | Tsimbina | P1 | 5 | | |
 | J1-13 | `sql/seed.php` : 1 admin, 2 membres, 30 dépenses sur 3 mois | J1-11, J1-12 | Tsimbina | P1 | 10 | | |
 | J1-14 | Messages flash succès/erreur : helper `flash()` + partial avec icône et texte, visibles jusqu'à la page suivante | ⚠ J1-02 (Tomefy) | Tsimbina | P1 | 10 | | |
 | J1-15 | `ExpenseModel::search()` : recherche, filtres catégorie/mois/payeur, tri sur liste blanche, `LIMIT/OFFSET`, `deleted_at IS NULL` | J1-13 | Tsimbina | P1 | 20 | | |
@@ -185,7 +188,7 @@ storage/mails.log
 **Questions**
 1. Quand préférer la suppression logique à la suppression définitive, et quel est son coût sur les requêtes ?
 2. Pourquoi stocker le hachage du jeton et pas le jeton lui-même ?
-3. Pourquoi utiliser `DECIMAL` et pas `FLOAT` pour un montant ?
+3. Pourquoi stocker un montant en centimes (`INTEGER`) et pas en `REAL` ?
 
 ---
 
@@ -204,9 +207,9 @@ storage/mails.log
 
 | Jour | Tomefy théo. | Tomefy réel | Écart | Tsimbina théo. | Tsimbina réel | Écart |
 |---|---|---|---|---|---|---|
-| J1 | 145 | | | 145 | | |
+| J1 | 145 | | | 140 | | |
 | J2 | 150 | | | 150 | | |
-| **Total** | 295 | | | 295 | | |
+| **Total** | 295 | | | 290 | | |
 
 ## Journal des dépassements
 
@@ -218,9 +221,14 @@ storage/mails.log
 
 | Symptôme | Cause probable |
 |---|---|
-| `could not find driver` | Extension `pdo_mysql` absente : installer `php-mysqlnd` |
-| `SQLSTATE[HY000] [2002] No such file or directory` | MariaDB non démarré, ou `host=localhost` avec un mauvais socket : essayer `127.0.0.1` |
-| `SQLSTATE[HY000] [1045] Access denied for user` | Identifiants de `config.php` faux ou utilisateur non créé |
+| `could not find driver` | Extension `pdo_sqlite` absente : installer `php-pdo` (Fedora : `sudo dnf install php-pdo`) |
+| `SQLSTATE[HY000] [14] unable to open database file` | Dossier `storage/` absent ou sans droit d'écriture, ou chemin du DSN faux |
+| `SQLSTATE[HY000]: General error: 8 attempt to write a readonly database` | Fichier ou dossier `storage/` en lecture seule |
+| `SQLSTATE[HY000]: General error: 1 no such table` | `schema.sql` non importé dans CE fichier `storage/database.sqlite` |
+| `FOREIGN KEY constraint failed` | Insertion d'une clé étrangère inexistante : insérer d'abord la ligne parente |
+| `ON DELETE CASCADE` sans effet | `PRAGMA foreign_keys = ON` oublié à la connexion |
+| `near "LIMIT": syntax error` avec `PRAGMA` | `fetchRow()` ajoute `LIMIT 1` : utiliser `runQuery()` pour un `PRAGMA` |
+| `database is locked` | Deux processus écrivent en même temps : fermer le shell `sqlite3` ouvert |
 | `Class "App\controllers\..." not found` | Casse du namespace différente du dossier, ou `composer dump-autoload` oublié |
 | `Cannot modify header information - headers already sent` | Sortie avant `session_start()` ou avant une redirection |
 | `Template file not found` | `flight.views.path` incorrect |
