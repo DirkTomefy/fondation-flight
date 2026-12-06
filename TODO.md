@@ -31,11 +31,26 @@ storage/mails.log
 storage/database.sqlite   base locale (non commitée, chacun recrée la sienne)
 ```
 
+## Questions à trancher avant de commencer
+
+Valeur retenue par défaut. À modifier avant de coder si vous n'êtes pas d'accord.
+
+| Sujet | Valeur retenue |
+|---|---|
+| Arrondi de la part | Calcul en centimes : `intdiv(total, nombre de membres)`. Le reste (moins d'un centime par membre) n'est pas réparti. |
+| Compte dont l'e-mail n'est pas vérifié | Il peut se connecter et saisir des dépenses. L'adresse est affichée « non vérifiée » dans le profil. |
+| Dépense supprimée encore visible ? | Non : absente de la liste, du détail (404) et des totaux. Visible seulement dans la corbeille de l'`admin`. |
+| Dépense contestée | Visible dans la liste avec un badge. Exclue des totaux. |
+| Modification d'une dépense | Non prévue : on supprime et on recrée. À proposer en tâche P3 si le temps le permet. |
+| Membre qui s'inscrit en cours de mois | Le nombre de membres est celui du jour où l'on affiche. La part de tout le mois est recalculée. |
+| Premier administrateur | Créé par `seed.php`. Pas d'écran de gestion des membres. |
+| Suppression d'un compte | Non prévue. |
+
 ## Suivi du temps : règles
 
-- **Théo.** = temps estimé en minutes, déjà rempli. **Réel** = à remplir juste après la tâche. **✔** = `x` quand la tâche est finie.
+- **Théo.** = temps estimé en minutes, déjà rempli. **Réel** = à remplir juste après la tâche. **✔** = `✔` quand la tâche est finie.
 - Lancer un minuteur à chaque tâche.
-- **Règle du 1,5 ×** : si une tâche atteint 1,5 × son temps théorique (et au moins 15 min), on s'arrête, on écrit dans le journal des dépassements, on redécoupe (`J1-07b`). Un dépassement n'est pas une faute, c'est une information pour mieux estimer.
+- **Règle du 1,5 ×** : si une tâche atteint 1,5 × son temps théorique (et au moins 15 min), on s'arrête, on écrit dans le journal des dépassements, on redécoupe (`J1-07F2`). Un dépassement n'est pas une faute, c'est une information pour mieux estimer.
 - Le soir : reporter les totaux dans le récapitulatif, puis commit.
 - Priorités : **P1** obligatoire, **P2** important, **P3** bonus.
 
@@ -51,6 +66,7 @@ SQLite n'a pas de `ENUM`, de `DATETIME` ni de `DECIMAL` : énumérations en `TEX
 | `expense_history` | `id`, `expense_id` FK expenses ON DELETE CASCADE, `user_id` FK users, `action` TEXT, `details` TEXT, `created_at` |
 | `tokens` | `id`, `user_id` FK users ON DELETE CASCADE, `type` TEXT CHECK ('reset','verify'), `token_hash` TEXT, `new_email` TEXT NULL, `expires_at` TEXT, `used_at` TEXT NULL |
 | `journal` | `id`, `user_id` INTEGER, `action` TEXT, `target` TEXT, `created_at` (aucune clé étrangère vers `expenses` : la trace survit à la suppression) |
+
 
 ---
 
@@ -68,54 +84,92 @@ SQLite n'a pas de `ENUM`, de `DATETIME` ni de `DECIMAL` : énumérations en `TEX
 
 **Règles métier**
 
-- Une adresse e-mail correspond à un seul compte. Le mot de passe fait au moins 8 caractères.
-- Toute inscription crée un membre (`user`). Personne ne choisit son rôle.
-- Après 5 échecs de connexion, le compte est bloqué 15 minutes. Le message d'erreur ne dit pas si l'e-mail existe.
-- La session expire après 30 minutes d'inactivité.
-- Sans connexion, aucune dépense n'est visible. Les pages d'administration sont réservées à l'`admin`.
-- Tout membre voit toutes les dépenses de la colocation.
-- Le payeur d'une dépense est la personne connectée qui la saisit.
-- Le montant est supérieur à 0. La date n'est pas dans le futur.
-- Une nouvelle dépense a le statut « à vérifier » et la catégorie « courses » par défaut.
-- Les totaux excluent les dépenses contestées et supprimées.
+| Règle | Énoncé | Prio | Tâches |
+|---|---|---|---|
+| R1-01 | Le site démarre et la page `/` répond. Chacun recrée sa base et les données de démo avec `schema.sql` et `seed.php`. | P1 | J1-01, J1-10, J1-11, J1-12, J1-13 |
+| R1-02 | Une adresse e-mail correspond à un seul compte. Le mot de passe fait au moins 8 caractères. | P1 | J1-04 |
+| R1-03 | Toute inscription crée un membre (`user`). Personne ne choisit son rôle. | P1 | J1-04S, J1-04F |
+| R1-04 | Le message d'erreur de connexion ne dit pas si l'e-mail existe. | P1 | J1-05F |
+| R1-05 | Après 5 échecs de connexion, le compte est bloqué 15 minutes. | P2 | J1-06 |
+| R1-06 | La session expire après 30 minutes d'inactivité. | P1 | J1-05F |
+| R1-07 | Sans connexion, aucune dépense n'est visible. Les pages d'administration sont réservées à l'`admin`. | P1 | J1-07 |
+| R1-08 | Tout POST exige un jeton CSRF valide. | P1 | J1-03F |
+| R1-09 | Tout membre voit toutes les dépenses de la colocation. | P1 | J1-15S, J1-16F |
+| R1-10 | Le payeur d'une dépense est la personne connectée qui la saisit. | P1 | J1-19F |
+| R1-11 | Le montant est supérieur à 0. La date n'est pas dans le futur. | P1 | J1-19F, J1-19A |
+| R1-12 | Une nouvelle dépense a le statut « à vérifier » et la catégorie « courses » par défaut. | P1 | J1-11S, J1-18A, J1-19S |
+| R1-13 | Les totaux excluent les dépenses contestées et supprimées. | P1 | J1-15S, J1-16F |
+
+| Écran | Description | Prio | Tâches |
+|---|---|---|---|
+| E1-01 | Layout commun, messages flash | P1 | J1-02, J1-14 |
+| E1-02 | Inscription et connexion | P1 | J1-04A, J1-05A |
+| E1-03 | Accueil, menu, fil d'Ariane | P1 | J1-08 |
+| E1-04 | Pages 403, 404 et 500 | P1 | J1-07A, J1-09 |
+| E1-05 | Liste avec filtres, tri et pagination | P1 | J1-16A, J1-17 |
+| E1-06 | Formulaire d'ajout d'une dépense | P1 | J1-18, J1-19A |
 
 ### Réalisation
 
 **À apprendre** : routes, groupes, middlewares, `Flight::render` avec layout, `Flight::request()`, `SimplePdo`, sessions PHP. Lire les 3 fichiers de `docs/` au fil des tâches.
 
-**Légende « Dépend de »** : `—` aucune dépendance, `J1-02` sa propre tâche, `⚠` tâche d'un coéquipier. Faire les tâches dans l'ordre des ID.
+**Légende « Dépend de »** : `—` aucune dépendance, `J1-03F` sa propre tâche, `⚠ J1-11S` tâche d'un coéquipier. Lettre de l'ID : `S` = SQL, `F` = Fonction, `A` = Affichage (sans lettre : pas de type). Fichiers : `+` à créer, `~` à modifier. Ordre de travail : SQL, puis Fonction, puis Affichage.
 
-| ID | Tâche | Dépend de | Dev | Prio | Théo. | Réel | ✔ |
-|---|---|---|---|---|---|---|---|
-| J1-01 | Installer `composer`, `composer require flightphp/core`, autoload PSR-4 `App\\`, `public/index.php`, `routes.php`, dépôt git partagé : la page `/` répond | — | Tomefy | P1 | 15 | | ✔ |
-| J1-02 | `layout.php` + helper `view()` qui injecte le contenu de la page, `style.css` minimal | J1-01 | Tomefy | P1 | 15 | | ✔ |
-| J1-03 | `CsrfMiddleware` + helper `csrf_field()`, appliqué à tous les POST | J1-02 | Tomefy | P1 | 15 | | ✔ |
-| J1-04 | Inscription : formulaire, validation serveur, `password_hash`, e-mail unique, rôle fixé par le serveur | J1-03, ⚠ J1-11 (Tsimbina), J1-12 (Tsimbina) | Tomefy | P1 | 20 | | |
-| J1-05 | Connexion/déconnexion : `password_verify`, `session_regenerate_id`, message d'erreur générique, session expirée après 30 min d'inactivité | J1-04 | Tomefy | P1 | 15 | | |
-| J1-06 | Limite de tentatives : 5 échecs bloquent 15 min (`failed_attempts`, `locked_until`) | J1-05 | Tomefy | P2 | 15 | | |
-| J1-07 | `AuthMiddleware` et `AdminMiddleware` sur des groupes de routes, rôle relu en base, réponse 403 | J1-05 | Tomefy | P1 | 20 | | |
-| J1-08 | Menu différent selon le rôle, lien actif, fil d'Ariane (variable `$breadcrumb`), page d'accueil | J1-07 | Tomefy | P1 | 10 | | |
-| J1-09 | Pages 404 et 500 avec `Flight::map('notFound')` et `Flight::map('error')` : aucune erreur technique affichée, détail écrit dans le log | J1-02 | Tomefy | P1 | 10 | | |
-| J1-10 | Vérifier `php -m \| grep sqlite`, installer le client `sqlite3` (facultatif), créer `storage/database.sqlite` vide (chaque machine) | — | Tsimbina | P1 | 5 | | |
-| J1-11 | `sql/schema.sql` : les 6 tables (types SQLite, `CHECK`, clés étrangères) et index sur `spent_on`, `user_id`, `deleted_at`, import avec `sqlite3 storage/database.sqlite < sql/schema.sql` | J1-10 | Tsimbina | P1 | 20 | | |
-| J1-12 | `config.php` commité (DSN `sqlite:`, sans mot de passe), `Flight::register('db', SimplePdo)` avec `PRAGMA foreign_keys = ON` | J1-10, ⚠ J1-01 (Tomefy) | Tsimbina | P1 | 5 | | |
-| J1-13 | `sql/seed.php` : 1 admin, 2 membres, 30 dépenses sur 3 mois | J1-11, J1-12 | Tsimbina | P1 | 10 | | |
-| J1-14 | Messages flash succès/erreur : helper `flash()` + partial avec icône et texte, visibles jusqu'à la page suivante | ⚠ J1-02 (Tomefy) | Tsimbina | P1 | 10 | | |
-| J1-15 | `ExpenseModel::search()` : recherche, filtres catégorie/mois/payeur, tri sur liste blanche, `LIMIT/OFFSET`, `deleted_at IS NULL` | J1-13 | Tsimbina | P1 | 20 | | |
-| J1-16 | Page `/expenses` : tableau, montant total filtré, badges avec texte, message « Aucune dépense » | J1-15, ⚠ J1-02 (Tomefy) | Tsimbina | P1 | 10 | | |
-| J1-17 | Barre de filtres en GET (bouton « Rechercher »), tri par colonne, pagination qui conserve les paramètres d'URL | J1-16 | Tsimbina | P1 | 20 | | |
-| J1-18 | Formulaire `/expenses/create` : champs montant, date et catégorie typés, date du jour par défaut, boutons Annuler et Enregistrer | ⚠ J1-02 (Tomefy) | Tsimbina | P1 | 10 | | |
-| J1-19 | POST création : validation serveur (montant > 0, date non future), message par champ, saisie conservée, payeur pris dans la session, redirection, bouton désactivé avec « Envoi… » | J1-18, J1-14, ⚠ J1-03 (Tomefy), J1-05 (Tomefy) | Tsimbina | P1 | 20 | | |
-| J1-20 | Questions du jour : répondre ensemble | ⚠ Tous : J1-09, J1-19 | Tous | P1 | 10 | | |
+| ID | Fonctionnalité | Type | Tâche | Dépend de | Dev | Prio | Théo. | Réel | ✔ | Fichiers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| J1-01F | Installation | Fonction | composer, autoload PSR-4 `App\`, `index.php`, `routes.php`, git, page `/` répond | — | Tomefy | P1 | 15 | | ✔ | + composer.json · + public/index.php · + app/config/routes.php · + .gitignore |
+| J1-02F | Layout | Fonction | Helper `view()` qui injecte le contenu dans le layout | J1-01F | Tomefy | P1 | 5 | | ✔ | + app/helpers.php · ~ composer.json |
+| J1-02A | Layout | Affichage | `layout.php` et `style.css` minimal | J1-02F | Tomefy | P1 | 10 | | ✔ | + app/views/layout.php · + public/style.css |
+| J1-03F | CSRF | Fonction | `CsrfMiddleware` + `csrf_field()`, appliqué à tous les POST | J1-02F | Tomefy | P1 | 15 | | ✔ | + app/middlewares/CsrfMiddleware.php · ~ app/helpers.php · ~ public/index.php |
+| J1-04S | Inscription | SQL | `UserModel` : `findByEmail`, `create` (rôle `user` fixé) | ⚠ J1-11S, ⚠ J1-12F | Tomefy | P1 | 5 | | | + app/models/UserModel.php |
+| J1-04F | Inscription | Fonction | Validation serveur, `password_hash`, e-mail unique, route GET/POST | J1-03F, J1-04S | Tomefy | P1 | 10 | | | + app/controllers/AuthController.php · ~ app/config/routes.php |
+| J1-04A | Inscription | Affichage | Formulaire d'inscription, erreurs par champ | J1-02A, J1-04F | Tomefy | P1 | 5 | | | + app/views/auth/register.php |
+| J1-05F | Connexion | Fonction | Login/logout : `password_verify`, `session_regenerate_id`, message générique, session 30 min | J1-04F | Tomefy | P1 | 10 | | | ~ app/controllers/AuthController.php · ~ public/index.php · ~ app/config/routes.php |
+| J1-05A | Connexion | Affichage | Formulaire de connexion, bouton Déconnexion | J1-05F | Tomefy | P1 | 5 | | | + app/views/auth/login.php |
+| J1-06S | Limite de tentatives | SQL | `UserModel` : incrémenter `failed_attempts`, poser `locked_until`, remettre à 0 | J1-05F | Tomefy | P2 | 5 | | | ~ app/models/UserModel.php |
+| J1-06F | Limite de tentatives | Fonction | 5 échecs bloquent 15 min, même message d'erreur | J1-06S | Tomefy | P2 | 10 | | | ~ app/controllers/AuthController.php |
+| J1-07F | Autorisation | Fonction | `AuthMiddleware` et `AdminMiddleware` sur des groupes de routes, rôle relu en base | J1-05F | Tomefy | P1 | 15 | | | + app/middlewares/AuthMiddleware.php · + app/middlewares/AdminMiddleware.php · ~ app/config/routes.php |
+| J1-07A | Autorisation | Affichage | Page 403 | J1-07F | Tomefy | P1 | 5 | | | + app/views/errors/403.php |
+| J1-08F | Navigation | Fonction | `HomeController`, variable `$breadcrumb`, route `/` | J1-07F | Tomefy | P1 | 4 | | | + app/controllers/HomeController.php · ~ app/config/routes.php |
+| J1-08A | Navigation | Affichage | Menu selon le rôle, lien actif, fil d'Ariane, page d'accueil | J1-08F, J1-02A | Tomefy | P1 | 6 | | | + app/views/partials/menu.php · + app/views/partials/breadcrumb.php · + app/views/home/index.php · ~ app/views/layout.php · ~ public/style.css |
+| J1-09F | Pages d'erreur | Fonction | `Flight::map('notFound')` et `Flight::map('error')`, détail dans le log | J1-02F | Tomefy | P1 | 5 | | | ~ public/index.php |
+| J1-09A | Pages d'erreur | Affichage | Pages 404 et 500 sans détail technique | J1-09F, J1-02A | Tomefy | P1 | 5 | | | + app/views/errors/404.php · + app/views/errors/500.php |
+| J1-10S | Base SQLite | SQL | Vérifier `php -m`, créer `storage/database.sqlite` vide | — | Tsimbina | P1 | 5 | | | + storage/database.sqlite (local, non commité) |
+| J1-11S | Schéma | SQL | `schema.sql` : 6 tables, `CHECK`, clés étrangères, index, import | J1-10S | Tsimbina | P1 | 20 | | | + sql/schema.sql |
+| J1-12F | Configuration | Fonction | `config.php` (DSN) et `Flight::register('db', SimplePdo)` avec `PRAGMA foreign_keys = ON` | J1-10S, ⚠ J1-01F | Tsimbina | P1 | 5 | | | + app/config/config.php · ~ public/index.php |
+| J1-13S | Seed | SQL | `seed.php` : 1 admin, 2 membres, 30 dépenses sur 3 mois | J1-11S, J1-12F | Tsimbina | P1 | 10 | | | + sql/seed.php |
+| J1-14F | Messages flash | Fonction | Helper `flash()` (visible jusqu'à la page suivante) | ⚠ J1-02F | Tsimbina | P1 | 5 | | | ~ app/helpers.php |
+| J1-14A | Messages flash | Affichage | Partial avec icône et texte | J1-14F, ⚠ J1-02A | Tsimbina | P1 | 5 | | | + app/views/partials/flash.php · ~ app/views/layout.php |
+| J1-15S | Recherche des dépenses | SQL | `ExpenseModel::search()` : recherche, filtres, tri en liste blanche, `LIMIT/OFFSET`, `deleted_at IS NULL` | J1-13S | Tsimbina | P1 | 20 | | | + app/models/ExpenseModel.php |
+| J1-16F | Liste | Fonction | `ExpenseController::index`, total filtré, route `/expenses` | J1-15S, ⚠ J1-02F | Tsimbina | P1 | 4 | | | + app/controllers/ExpenseController.php · ~ app/config/routes.php |
+| J1-16A | Liste | Affichage | Tableau, badges avec texte, message « Aucune dépense » | J1-16F, ⚠ J1-02A | Tsimbina | P1 | 6 | | | + app/views/expenses/index.php · ~ public/style.css |
+| J1-17F | Filtres, tri, pagination | Fonction | Lecture des paramètres GET, listes blanches, calcul des pages | J1-16F | Tsimbina | P1 | 8 | | | ~ app/controllers/ExpenseController.php |
+| J1-17A | Filtres, tri, pagination | Affichage | Barre de filtres, tri par colonne, pagination qui conserve l'URL | J1-16A, J1-17F | Tsimbina | P1 | 12 | | | + app/views/partials/filters.php · + app/views/partials/pagination.php · ~ app/views/expenses/index.php · ~ public/style.css |
+| J1-18F | Ajout d'une dépense | Fonction | `ExpenseController::create` et route GET | J1-16F, ⚠ J1-02F | Tsimbina | P1 | 3 | | | ~ app/controllers/ExpenseController.php · ~ app/config/routes.php |
+| J1-18A | Ajout d'une dépense | Affichage | Formulaire : champs typés, date du jour, Annuler et Enregistrer | J1-18F, ⚠ J1-02A | Tsimbina | P1 | 7 | | | + app/views/expenses/create.php |
+| J1-19S | Création | SQL | `ExpenseModel::insert` | J1-15S | Tsimbina | P1 | 4 | | | ~ app/models/ExpenseModel.php |
+| J1-19F | Création | Fonction | POST : validation (montant > 0, date non future), payeur pris dans la session, redirection | J1-19S, J1-18F, J1-14F, ⚠ J1-03F, ⚠ J1-05F | Tsimbina | P1 | 10 | | | ~ app/controllers/ExpenseController.php |
+| J1-19A | Création | Affichage | Message par champ, saisie conservée, bouton « Envoi… » | J1-19F, J1-18A | Tsimbina | P1 | 6 | | | ~ app/views/expenses/create.php · ~ public/style.css |
+| J1-20 | Questions du jour | — | Répondre ensemble | J1-09A, J1-19A | Tous | P1 | 10 | | | aucun |
+
+**Temps théorique du jour par type** (minutes, tâches communes comprises)
+
+| Type | Tomefy | Tsimbina |
+|---|---|---|
+| SQL | 10 | 59 |
+| Fonction | 89 | 35 |
+| Affichage | 36 | 36 |
+| — | 10 | 10 |
 
 **Synchronisation**
 
 | Qui attend | Quoi | Livré par | En attendant |
 |---|---|---|---|
-| Tsimbina (J1-12) | J1-01 poussé : autoload et `index.php` | Tomefy | Finir `schema.sql` |
-| Tomefy (J1-04) | Table `users` et `Flight::db()` (J1-11, J1-12) | Tsimbina | Écrire le formulaire et la validation sans l'insertion |
-| Tsimbina (J1-14, J1-16, J1-18) | Layout et helper `view()` (J1-02) | Tomefy | Vue HTML seule |
-| Tsimbina (J1-19) | `csrf_field()` (J1-03) et `$_SESSION['user_id']` (J1-05) | Tomefy | Faux `$_SESSION['user_id']` temporaire |
+| Tomefy (J1-04S) | Table `users` (J1-11S) et `Flight::db()` (J1-12F) | Tsimbina | Écrire `UserModel` sans l'exécuter |
+| Tsimbina (J1-12F) | J1-01F poussé : autoload et `index.php` | Tomefy | Finir `schema.sql` |
+| Tsimbina (J1-14F, J1-16F, J1-18F) | Helper `view()` (J1-02F) | Tomefy | Écrire le contrôleur sans le rendu |
+| Tsimbina (J1-14A, J1-16A, J1-18A) | `layout.php` (J1-02A) | Tomefy | Vue HTML seule |
+| Tsimbina (J1-19F) | `csrf_field()` (J1-03F) et `$_SESSION['user_id']` (J1-05F) | Tomefy | Faux `$_SESSION['user_id']` temporaire |
 
 **Fini quand** : on s'inscrit, on se connecte, on ajoute une dépense, on la retrouve dans la liste filtrée. Un membre qui tape une URL admin reçoit 403. `/nimporte` affiche la page 404.
 
@@ -141,46 +195,94 @@ SQLite n'a pas de `ENUM`, de `DATETIME` ni de `DECIMAL` : énumérations en `TEX
 
 **Règles métier**
 
-- Part = total du mois / nombre de membres. Solde = ce que j'ai payé moins ma part.
-- Tout membre peut commenter. Seul l'`admin` valide ou conteste.
-- Seuls le payeur et l'`admin` peuvent supprimer une dépense, après confirmation.
-- Une dépense supprimée va à la corbeille. Seul l'`admin` la restaure ou l'efface définitivement.
-- La suppression définitive efface aussi les commentaires et l'historique. La trace reste dans `journal`.
-- Chaque commentaire, changement de statut et suppression est tracé avec son auteur et sa date.
-- Une dépense « à vérifier » depuis plus de 3 jours déclenche une alerte.
-- Un lien de réinitialisation est valable 1 heure et une seule fois.
-- Le changement de mot de passe exige l'ancien. Le rôle n'est pas modifiable depuis le profil.
-- Une nouvelle adresse e-mail ne remplace l'ancienne qu'après validation du lien.
+| Règle | Énoncé | Prio | Tâches |
+|---|---|---|---|
+| R2-01 | Part = total du mois / nombre de membres. Solde = ce que j'ai payé moins ma part. | P1 | J2-08, J2-04A |
+| R2-02 | Tout membre peut commenter. Seul l'`admin` valide ou conteste. | P1 | J2-05 |
+| R2-03 | Seuls le payeur et l'`admin` peuvent supprimer une dépense, après confirmation. | P1 | J2-01 |
+| R2-04 | Une dépense supprimée va à la corbeille. Seul l'`admin` la restaure ou l'efface définitivement. | P1 | J2-12 |
+| R2-05 | La suppression définitive efface aussi les commentaires et l'historique. La trace reste dans `journal`. | P1 | J1-11S, J2-12S |
+| R2-06 | Chaque commentaire, changement de statut et suppression est tracé avec son auteur et sa date. | P1 | J2-01S, J2-05 |
+| R2-07 | Une dépense « à vérifier » depuis plus de 3 jours déclenche une alerte. | P2 | J2-09 |
+| R2-08 | Un lien de réinitialisation est valable 1 heure et une seule fois. | P1 | J2-02 |
+| R2-09 | Le changement de mot de passe exige l'ancien. Le rôle n'est pas modifiable depuis le profil. | P1 | J2-10F, J2-11 |
+| R2-10 | Une nouvelle adresse e-mail ne remplace l'ancienne qu'après validation du lien. | P2 | J2-13 |
+| R2-11 | Un identifiant de dépense inconnu affiche la page 404. | P1 | J2-03S, J2-04F |
+| R2-12 | Le retour à la liste restaure les filtres et la page. | P2 | J2-06A |
+
+| Écran | Description | Prio | Tâches |
+|---|---|---|---|
+| E2-01 | Confirmation de suppression | P1 | J2-01A |
+| E2-02 | Mot de passe oublié et nouveau mot de passe | P1 | J2-02A |
+| E2-03 | Détail d'une dépense avec commentaires et historique | P1 | J2-04A, J2-05A |
+| E2-04 | Tableau de bord | P1 | J2-08, J2-09 |
+| E2-05 | Profil, mot de passe, e-mail | P1 | J2-10, J2-11A, J2-13 |
+| E2-06 | Corbeille admin | P1 | J2-12A |
 
 ### Réalisation
 
 **À apprendre** : `JOIN` et problème N+1, suppression logique, transactions, agrégats SQL (`SUM`, `GROUP BY`), `Flight::json`, jetons à usage unique. Rappel : middlewares, `SimplePdo`, flash.
 
-| ID | Tâche | Dépend de | Dev | Prio | Théo. | Réel | ✔ |
-|---|---|---|---|---|---|---|---|
-| J2-01 | Suppression logique d'une dépense : page de confirmation, POST, contrôle payeur ou admin, ligne dans `journal` | J1-07, ⚠ J1-15 (Tsimbina) | Tomefy | P1 | 20 | | |
-| J2-02 | Mot de passe oublié : jeton aléatoire haché, expiration 1 h, usage unique, lien dans `mails.log`, même réponse si l'e-mail est inconnu | J1-05 | Tomefy | P1 | 25 | | |
-| J2-03 | `ExpenseModel::findWithDetails()` : dépense + payeur, commentaires et historique avec `JOIN`, sans requête dans une boucle | ⚠ J1-11 (Tsimbina) | Tomefy | P1 | 10 | | |
-| J2-04 | Page `/expenses/@id:[0-9]+` : infos, part de chacun, commentaires, historique, bouton Supprimer seulement si autorisé, 404 si id inconnu | J2-01, J2-03 | Tomefy | P1 | 20 | | |
-| J2-05 | Actions : ajouter un commentaire, valider ou contester (admin), chaque action écrite dans `expense_history` | J2-04 | Tomefy | P1 | 20 | | |
-| J2-06 | Lien « Retour à la liste » qui restaure filtres et page | J2-04, ⚠ J1-17 (Tsimbina) | Tomefy | P2 | 5 | | |
-| J2-07 | Correction de bugs sur ses fonctionnalités | J2-05 | Tomefy | P2 | 10 | | |
-| J2-08 | Tableau de bord : 3 indicateurs (total, ma part, mon solde) pour un mois choisi, mêmes conditions SQL que la liste | J1-15, ⚠ J1-07 (Tomefy) | Tsimbina | P1 | 20 | | |
-| J2-09 | Graphique en barres CSS par catégorie, alerte « dépenses à vérifier depuis plus de 3 jours », raccourcis, date et source des chiffres, route `/api/stats` protégée | J2-08 | Tsimbina | P2 | 20 | | |
-| J2-10 | Profil : modifier le nom et le nombre de dépenses par page (enregistré en base), sans champ `role` | ⚠ J1-03 (Tomefy), J1-07 (Tomefy) | Tsimbina | P1 | 15 | | |
-| J2-11 | Changement de mot de passe avec vérification de l'ancien | J2-10 | Tsimbina | P1 | 10 | | |
-| J2-12 | Corbeille admin : liste, restaurer, supprimer définitivement (confirmation + transaction + `journal`) | ⚠ J2-01 (Tomefy) | Tsimbina | P1 | 20 | | |
-| J2-13 | Vérification d'e-mail à l'inscription et au changement d'adresse : lien dans `mails.log`, l'ancienne adresse reste active avant validation | J2-10, ⚠ J2-02 (Tomefy) | Tsimbina | P2 | 25 | | |
-| J2-14 | Test croisé : chacun attaque les écrans de l'autre avec le tableau « Couverture des besoins » (modifier la dépense d'autrui, POST sans CSRF, double clic) | ⚠ Tous : J2-07, J2-13 | Tous | P1 | 20 | | |
-| J2-15 | `README.md` (installation, comptes de démo, limites connues) et répétition de la démo | J2-14 | Tous | P1 | 10 | | |
-| J2-16 | Questions du jour : répondre ensemble | J2-15 | Tous | P1 | 10 | | |
+| ID | Fonctionnalité | Type | Tâche | Dépend de | Dev | Prio | Théo. | Réel | ✔ | Fichiers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| J2-01S | Suppression | SQL | `ExpenseModel::softDelete`, `JournalModel::add` | J1-07F, ⚠ J1-15S | Tomefy | P1 | 6 | | | ~ app/models/ExpenseModel.php · + app/models/JournalModel.php |
+| J2-01F | Suppression | Fonction | Confirmation, POST, contrôle payeur ou admin, routes | J2-01S, ⚠ J1-16F | Tomefy | P1 | 10 | | | ~ app/controllers/ExpenseController.php · ~ app/config/routes.php |
+| J2-01A | Suppression | Affichage | Page de confirmation | J2-01F | Tomefy | P1 | 4 | | | + app/views/expenses/delete.php |
+| J2-02S | Mot de passe oublié | SQL | `TokenModel` : créer (hash), trouver valide, consommer | J1-05F | Tomefy | P1 | 7 | | | + app/models/TokenModel.php |
+| J2-02F | Mot de passe oublié | Fonction | Demande, expiration 1 h, usage unique, lien dans `mails.log`, même réponse si e-mail inconnu | J2-02S | Tomefy | P1 | 10 | | | + app/controllers/PasswordController.php · ~ app/helpers.php · ~ app/config/routes.php |
+| J2-02A | Mot de passe oublié | Affichage | Formulaires « oublié » et « nouveau mot de passe », lien sur la page de connexion | J2-02F, J1-05A | Tomefy | P1 | 8 | | | + app/views/auth/forgot.php · + app/views/auth/reset.php · ~ app/views/auth/login.php |
+| J2-03S | Détail | SQL | `ExpenseModel::findWithDetails()` : `JOIN`, sans requête dans une boucle | ⚠ J1-15S | Tomefy | P1 | 10 | | | ~ app/models/ExpenseModel.php |
+| J2-04F | Détail | Fonction | `ExpenseController::show`, 404 si id inconnu, droit d'afficher Supprimer, route | J2-01F, J2-03S | Tomefy | P1 | 8 | | | ~ app/controllers/ExpenseController.php · ~ app/config/routes.php |
+| J2-04A | Détail | Affichage | Infos, part de chacun, commentaires, historique | J2-04F, J1-02A | Tomefy | P1 | 12 | | | + app/views/expenses/show.php · ~ public/style.css |
+| J2-05S | Commentaires et statut | SQL | `CommentModel::add`, `HistoryModel::add`, changement de statut | J2-04F | Tomefy | P1 | 6 | | | + app/models/CommentModel.php · + app/models/HistoryModel.php · ~ app/models/ExpenseModel.php |
+| J2-05F | Commentaires et statut | Fonction | Ajouter un commentaire, valider ou contester (admin), écrire l'historique | J2-05S | Tomefy | P1 | 8 | | | + app/controllers/CommentController.php · ~ app/controllers/ExpenseController.php · ~ app/config/routes.php |
+| J2-05A | Commentaires et statut | Affichage | Formulaire de commentaire, boutons Valider et Contester | J2-04A, J2-05F | Tomefy | P1 | 6 | | | ~ app/views/expenses/show.php |
+| J2-06A | Retour à la liste | Affichage | Lien « Retour à la liste » qui restaure filtres et page | J2-04A, ⚠ J1-17A | Tomefy | P2 | 5 | | | ~ app/views/expenses/index.php · ~ app/views/expenses/show.php |
+| J2-07 | Correction de bugs | — | Correction de bugs sur ses fonctionnalités | J2-05A | Tomefy | P2 | 10 | | | selon les bugs |
+| J2-08S | Tableau de bord | SQL | Total du mois, ma part, mon solde (mêmes conditions que la liste) | J1-15S | Tsimbina | P1 | 8 | | | ~ app/models/ExpenseModel.php |
+| J2-08F | Tableau de bord | Fonction | `DashboardController::index`, choix du mois, route | J2-08S, ⚠ J1-07F | Tsimbina | P1 | 6 | | | + app/controllers/DashboardController.php · ~ app/config/routes.php |
+| J2-08A | Tableau de bord | Affichage | 3 indicateurs avec date et source | J2-08F | Tsimbina | P1 | 6 | | | + app/views/dashboard/index.php |
+| J2-09S | Graphique et alerte | SQL | Total par catégorie, nombre de dépenses « à vérifier » depuis plus de 3 jours | J2-08S | Tsimbina | P2 | 6 | | | ~ app/models/ExpenseModel.php |
+| J2-09F | Graphique et alerte | Fonction | Route `/api/stats` protégée (`Flight::json`) | J2-09S, J2-08F | Tsimbina | P2 | 6 | | | ~ app/controllers/DashboardController.php · ~ app/config/routes.php |
+| J2-09A | Graphique et alerte | Affichage | Barres CSS par catégorie, alerte, raccourcis | J2-08A, J2-09F, ⚠ J1-02A | Tsimbina | P2 | 8 | | | ~ app/views/dashboard/index.php · ~ public/style.css |
+| J2-10S | Profil | SQL | `UserModel::updateProfile` (nom, `per_page`) | ⚠ J1-07F | Tsimbina | P1 | 4 | | | ~ app/models/UserModel.php |
+| J2-10F | Profil | Fonction | `ProfileController`, validation, aucun champ `role`, route | J2-10S, ⚠ J1-03F | Tsimbina | P1 | 6 | | | + app/controllers/ProfileController.php · ~ app/config/routes.php |
+| J2-10A | Profil | Affichage | Formulaire de profil, lien dans le menu | J2-10F, ⚠ J1-08A | Tsimbina | P1 | 5 | | | + app/views/profile/index.php · ~ app/views/partials/menu.php |
+| J2-11S | Mot de passe (profil) | SQL | `UserModel::updatePassword` | J2-10S | Tsimbina | P1 | 3 | | | ~ app/models/UserModel.php |
+| J2-11F | Mot de passe (profil) | Fonction | Vérification de l'ancien mot de passe, route | J2-11S, J2-10F | Tsimbina | P1 | 5 | | | ~ app/controllers/ProfileController.php · ~ app/config/routes.php |
+| J2-11A | Mot de passe (profil) | Affichage | Formulaire de changement de mot de passe | J2-11F, J2-10A | Tsimbina | P1 | 2 | | | ~ app/views/profile/index.php |
+| J2-12S | Corbeille | SQL | Lister, restaurer, supprimer définitivement (transaction + `journal`) | ⚠ J2-01S | Tsimbina | P1 | 8 | | | ~ app/models/ExpenseModel.php · ~ app/models/JournalModel.php |
+| J2-12F | Corbeille | Fonction | `TrashController` : restaurer, supprimer, confirmation, routes admin | J2-12S, ⚠ J2-01F | Tsimbina | P1 | 7 | | | + app/controllers/TrashController.php · ~ app/config/routes.php |
+| J2-12A | Corbeille | Affichage | Page de la corbeille, lien dans le menu admin | J2-12F, ⚠ J1-08A | Tsimbina | P1 | 5 | | | + app/views/admin/trash.php · ~ app/views/partials/menu.php |
+| J2-13S | Vérification d'e-mail | SQL | Jeton `verify`, `new_email`, confirmation de l'adresse | J2-10S, ⚠ J2-02S | Tsimbina | P2 | 8 | | | ~ app/models/TokenModel.php · ~ app/models/UserModel.php |
+| J2-13F | Vérification d'e-mail | Fonction | Lien à l'inscription et au changement d'adresse, `VerifyController`, ancienne adresse active avant validation | J2-13S, ⚠ J2-02F, J2-10F | Tsimbina | P2 | 12 | | | ~ app/controllers/AuthController.php · + app/controllers/VerifyController.php · ~ app/controllers/ProfileController.php · ~ app/config/routes.php |
+| J2-13A | Vérification d'e-mail | Affichage | Champ « nouvelle adresse », message « en attente de validation » | J2-13F, J2-10A | Tsimbina | P2 | 5 | | | ~ app/views/profile/index.php |
+| J2-14 | Test croisé | — | Attaquer les écrans de l'autre avec le tableau « Couverture des besoins » | J2-07, J2-13A | Tous | P1 | 20 | | | aucun |
+| J2-15 | README et démo | — | `README.md` et répétition de la démo | J2-14 | Tous | P1 | 10 | | | + README.md |
+| J2-16 | Questions du jour | — | Répondre ensemble | J2-15 | Tous | P1 | 10 | | | aucun |
+
+**Temps théorique du jour par type** (minutes, tâches communes comprises)
+
+| Type | Tomefy | Tsimbina |
+|---|---|---|
+| SQL | 29 | 37 |
+| Fonction | 36 | 42 |
+| Affichage | 35 | 31 |
+| — | 50 | 40 |
 
 **Synchronisation**
 
 | Qui attend | Quoi | Livré par | En attendant |
 |---|---|---|---|
-| Tsimbina (J2-12) | `deleted_at` rempli par J2-01 | Tomefy | Faire J2-08 à J2-11 d'abord ; remplir `deleted_at` à la main pour tester |
-| Tsimbina (J2-13) | Helper de jetons de J2-02 | Tomefy | Convenir des signatures `createToken()` et `consumeToken()` |
+| Tomefy (J2-01S, J2-03S) | `ExpenseModel.php` (J1-15S) | Tsimbina | Écrire les méthodes dans un fichier à part, à copier ensuite |
+| Tomefy (J2-01F) | `ExpenseController.php` (J1-16F) | Tsimbina | Écrire les actions dans un fichier à part, à copier ensuite |
+| Tsimbina (J2-09A) | `style.css` (J1-02A) | Tomefy | Déjà livré le jour 1 |
+| Tomefy (J2-06A) | Filtres de la liste (J1-17A) | Tsimbina | Lien sans paramètres |
+| Tsimbina (J2-08F, J2-10S) | Middlewares (J1-07F) | Tomefy | Route sans protection, ajoutée après |
+| Tsimbina (J2-10F) | `CsrfMiddleware` (J1-03F) | Tomefy | Déjà appliqué à tous les POST |
+| Tsimbina (J2-10A, J2-12A) | `menu.php` (J1-08A) | Tomefy | Lien posé à la main dans la page |
+| Tsimbina (J2-12S, J2-12F) | `softDelete` (J2-01S) et routes (J2-01F) | Tomefy | Faire J2-08 à J2-11 d'abord ; remplir `deleted_at` à la main pour tester |
+| Tsimbina (J2-13S, J2-13F) | `TokenModel` (J2-02S) et helper de jetons (J2-02F) | Tomefy | Convenir des signatures `createToken()` et `consumeToken()` |
 | Tous (J2-14) | Les deux parties poussées | Les deux | Relire le tableau « Couverture des besoins » |
 
 **Fini quand** : depuis une base vide (`schema.sql` + `seed.php`), la démo passe sans erreur : mot de passe oublié, dépense commentée, supprimée, restaurée, total du tableau de bord identique au total de la liste pour le même mois (hors dépenses contestées).
@@ -192,6 +294,32 @@ SQLite n'a pas de `ENUM`, de `DATETIME` ni de `DECIMAL` : énumérations en `TEX
 
 ---
 
+## Fichiers touchés par plusieurs développeurs
+
+| Fichier | Qui y touche | Tâches |
+|---|---|---|
+| `app/config/routes.php` | Tomefy, Tsimbina | J1-01F, J1-04F, J1-05F, J1-07F, J1-08F, J1-16F, J1-18F, J2-01F, J2-02F, J2-04F, J2-05F, J2-08F, J2-09F, J2-10F, J2-11F, J2-12F, J2-13F |
+| `app/controllers/AuthController.php` | Tomefy, Tsimbina | J1-04F, J1-05F, J1-06F, J2-13F |
+| `app/controllers/ExpenseController.php` | Tomefy, Tsimbina | J1-16F, J1-17F, J1-18F, J1-19F, J2-01F, J2-04F, J2-05F |
+| `app/helpers.php` | Tomefy, Tsimbina | J1-02F, J1-03F, J1-14F, J2-02F |
+| `app/models/ExpenseModel.php` | Tomefy, Tsimbina | J1-15S, J1-19S, J2-01S, J2-03S, J2-05S, J2-08S, J2-09S, J2-12S |
+| `app/models/JournalModel.php` | Tomefy, Tsimbina | J2-01S, J2-12S |
+| `app/models/TokenModel.php` | Tomefy, Tsimbina | J2-02S, J2-13S |
+| `app/models/UserModel.php` | Tomefy, Tsimbina | J1-04S, J1-06S, J2-10S, J2-11S, J2-13S |
+| `app/views/expenses/index.php` | Tomefy, Tsimbina | J1-16A, J1-17A, J2-06A |
+| `app/views/layout.php` | Tomefy, Tsimbina | J1-02A, J1-08A, J1-14A |
+| `app/views/partials/menu.php` | Tomefy, Tsimbina | J1-08A, J2-10A, J2-12A |
+| `public/index.php` | Tomefy, Tsimbina | J1-01F, J1-03F, J1-05F, J1-09F, J1-12F |
+| `public/style.css` | Tomefy, Tsimbina | J1-02A, J1-08A, J1-16A, J1-17A, J1-19A, J2-04A, J2-09A |
+
+## CRUD par entité
+
+| Entité | Création | Lecture | Modification | Suppression |
+|---|---|---|---|---|
+| Dépense | J1-18, J1-19 | J1-15, J1-16, J2-04 | non prévu : supprimer puis recréer (voir « Questions à trancher ») | J2-01, J2-12 |
+| Commentaire | J2-05 | J2-04 | non prévu : un commentaire ne se modifie pas | non prévu : effacé avec sa dépense |
+| Compte | J1-04 | J2-10 | J2-10, J2-11, J2-13 | non prévu : pas de suppression de compte |
+
 ## Bonus P3
 
 À découper en tâches avant de commencer.
@@ -202,6 +330,7 @@ SQLite n'a pas de `ENUM`, de `DATETIME` ni de `DECIMAL` : énumérations en `TEX
 - Notifications des nouveaux commentaires, avec préférence pour les désactiver.
 - Recherche en direct en JavaScript avec délai (debounce) de 300 ms.
 - Authentification de l'API par JWT avec expiration, secret dans `config.php`.
+
 
 ## Récapitulatif du temps
 
@@ -245,7 +374,7 @@ SQLite n'a pas de `ENUM`, de `DATETIME` ni de `DECIMAL` : énumérations en `TEX
 | 2. Autorisation | J1-07, J2-01, J2-04, J2-05, J2-12 | contrôle serveur, rôle lu en base, dépense d'autrui non modifiable, 2 rôles seulement |
 | 3. Navigation | J1-02, J1-08, J1-09 | menu par rôle, retour possible, aucun lien mort, état dans l'URL |
 | 4. Liste | J1-15, J1-16, J1-17 | pagination SQL, tri global, liste vide, filtres conservés |
-| 5. Détail | J2-03 à J2-06 | id inexistant, pas de N+1, `password_hash` jamais affiché, URL partageable |
+| 5. Détail | J2-03, J2-04, J2-05, J2-06 | id inexistant, pas de N+1, `password_hash` jamais affiché, URL partageable |
 | 6. Formulaire | J1-18, J1-19 | validation serveur, message précis, pas de double envoi, saisie conservée |
 | 7. Suppression | J2-01, J2-12 | confirmation, cascade, droit vérifié, restauration |
 | 8. Tableau de bord | J2-08, J2-09 | 3 indicateurs, date et source, totaux cohérents |
