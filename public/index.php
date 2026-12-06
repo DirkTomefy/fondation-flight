@@ -1,7 +1,7 @@
 <?php
 // Point d'entrée : tout passe par ce fichier.
 require __DIR__ . '/../vendor/autoload.php';
-require __DIR__ . '/app/helpers.php';
+
  
 session_start();
 
