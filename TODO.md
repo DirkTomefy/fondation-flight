@@ -84,9 +84,9 @@ storage/mails.log
 
 | ID | Tâche | Dépend de | Dev | Prio | Théo. | Réel | ✔ |
 |---|---|---|---|---|---|---|---|
-| J1-01 | Installer `composer`, `composer require flightphp/core`, autoload PSR-4 `App\\`, `public/index.php`, `routes.php`, dépôt git partagé : la page `/` répond | — | Tomefy | P1 | 15 | | |
-| J1-02 | `layout.php` + helper `view()` qui injecte le contenu de la page, `style.css` minimal | J1-01 | Tomefy | P1 | 15 | | |
-| J1-03 | `CsrfMiddleware` + helper `csrf_field()`, appliqué à tous les POST | J1-02 | Tomefy | P1 | 15 | | |
+| J1-01 | Installer `composer`, `composer require flightphp/core`, autoload PSR-4 `App\\`, `public/index.php`, `routes.php`, dépôt git partagé : la page `/` répond | — | Tomefy | P1 | 15 | | ✔ |
+| J1-02 | `layout.php` + helper `view()` qui injecte le contenu de la page, `style.css` minimal | J1-01 | Tomefy | P1 | 15 | | ✔ |
+| J1-03 | `CsrfMiddleware` + helper `csrf_field()`, appliqué à tous les POST | J1-02 | Tomefy | P1 | 15 | | Non finie |
 | J1-04 | Inscription : formulaire, validation serveur, `password_hash`, e-mail unique, rôle fixé par le serveur | J1-03, ⚠ J1-11 (Tsimbina), J1-12 (Tsimbina) | Tomefy | P1 | 20 | | |
 | J1-05 | Connexion/déconnexion : `password_verify`, `session_regenerate_id`, message d'erreur générique, session expirée après 30 min d'inactivité | J1-04 | Tomefy | P1 | 15 | | |
 | J1-06 | Limite de tentatives : 5 échecs bloquent 15 min (`failed_attempts`, `locked_until`) | J1-05 | Tomefy | P2 | 15 | | |
