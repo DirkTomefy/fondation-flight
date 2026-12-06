@@ -1,88 +1,80 @@
--- Schéma MySQL 8+ (InnoDB, utf8mb4)
+-- Schéma SQLite (tâche J1-11S)
+-- Import : sqlite3 storage/database.sqlite < sql/schema.sql
+-- Conventions : énumérations en TEXT + CHECK, dates en TEXT ('YYYY-MM-DD' ou 'YYYY-MM-DD HH:MM:SS'),
+--               montants en centimes (INTEGER).
+-- Les clés étrangères ne sont actives que si chaque connexion exécute PRAGMA foreign_keys = ON.
+
+PRAGMA foreign_keys = ON;
 
 CREATE TABLE users (
-  id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  name             VARCHAR(80)  NOT NULL,
-  email            VARCHAR(150) NOT NULL,
-  password_hash    VARCHAR(255) NOT NULL,
-  role             ENUM('user','admin') NOT NULL DEFAULT 'user',
-  email_verified_at DATETIME NULL,
-  per_page         INT NOT NULL DEFAULT 10,
-  failed_attempts  INT NOT NULL DEFAULT 0,
-  locked_until     DATETIME NULL,
-  created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_users_email (email)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  name              TEXT NOT NULL,
+  email             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash     TEXT NOT NULL,
+  role              TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+  email_verified_at TEXT NULL,
+  per_page          INTEGER NOT NULL DEFAULT 10 CHECK (per_page > 0),
+  failed_attempts   INTEGER NOT NULL DEFAULT 0,
+  locked_until      TEXT NULL,
+  created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE expenses (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id    INT UNSIGNED NOT NULL,  -- payeur
-  title      VARCHAR(120) NOT NULL,
-  amount     DECIMAL(10,2) NOT NULL,
-  category   ENUM('courses','loyer','factures','autre') NOT NULL DEFAULT 'courses',
-  status     ENUM('a_verifier','validee','contestee') NOT NULL DEFAULT 'a_verifier',
-  spent_on   DATE NOT NULL,
-  note       TEXT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted_at DATETIME NULL,
-  PRIMARY KEY (id),
-  KEY idx_expenses_user (user_id),
-  KEY idx_expenses_spent_on (spent_on),
-  KEY idx_expenses_status (status),
-  CONSTRAINT fk_expenses_user FOREIGN KEY (user_id) REFERENCES users(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id),  -- payeur
+  title        TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  category     TEXT NOT NULL DEFAULT 'courses' CHECK (category IN ('courses','loyer','factures','autre')),
+  status       TEXT NOT NULL DEFAULT 'a_verifier' CHECK (status IN ('a_verifier','validee','contestee')),
+  spent_on     TEXT NOT NULL,                          -- YYYY-MM-DD
+  note         TEXT NULL,
+  created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TEXT NULL,
+  deleted_at   TEXT NULL
+);
+CREATE INDEX idx_expenses_spent_on   ON expenses(spent_on);
+CREATE INDEX idx_expenses_user_id    ON expenses(user_id);
+CREATE INDEX idx_expenses_deleted_at ON expenses(deleted_at);
 
 CREATE TABLE comments (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  expense_id INT UNSIGNED NOT NULL,
-  user_id    INT UNSIGNED NOT NULL,
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
   body       TEXT NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  KEY idx_comments_expense (expense_id),
-  KEY idx_comments_user (user_id),
-  CONSTRAINT fk_comments_expense FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE,
-  CONSTRAINT fk_comments_user    FOREIGN KEY (user_id)    REFERENCES users(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_comments_expense_id ON comments(expense_id);
+CREATE INDEX idx_comments_user_id    ON comments(user_id);
 
 CREATE TABLE expense_history (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  expense_id INT UNSIGNED NOT NULL,
-  user_id    INT UNSIGNED NOT NULL,
-  action     VARCHAR(50)  NOT NULL,
-  details    VARCHAR(255) NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  KEY idx_history_expense (expense_id),
-  KEY idx_history_user (user_id),
-  CONSTRAINT fk_history_expense FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE,
-  CONSTRAINT fk_history_user    FOREIGN KEY (user_id)    REFERENCES users(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  action     TEXT NOT NULL,
+  details    TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_history_expense_id ON expense_history(expense_id);
+CREATE INDEX idx_history_user_id    ON expense_history(user_id);
 
 CREATE TABLE tokens (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id    INT UNSIGNED NOT NULL,
-  type       ENUM('reset','verify') NOT NULL,
-  token_hash CHAR(64) NOT NULL,
-  new_email  VARCHAR(150) NULL,
-  expires_at DATETIME NOT NULL,
-  used_at    DATETIME NULL,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_tokens_hash (token_hash),
-  KEY idx_tokens_user (user_id),
-  CONSTRAINT fk_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type       TEXT NOT NULL CHECK (type IN ('reset','verify')),
+  token_hash TEXT NOT NULL UNIQUE,                     -- SHA-256 en hexadécimal (64 caractères)
+  new_email  TEXT NULL,
+  expires_at TEXT NOT NULL,
+  used_at    TEXT NULL
+);
+CREATE INDEX idx_tokens_user_id ON tokens(user_id);
 
--- Aucune clé étrangère : la trace survit à la suppression des dépenses
+-- Aucune clé étrangère : la trace survit à la suppression des dépenses (et des utilisateurs)
 CREATE TABLE journal (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id    INT UNSIGNED NOT NULL,
-  action     VARCHAR(50)  NOT NULL,
-  target     VARCHAR(100) NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  KEY idx_journal_user (user_id),
-  KEY idx_journal_created (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL,
+  action     TEXT NOT NULL,
+  target     TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_journal_user_id    ON journal(user_id);
+CREATE INDEX idx_journal_created_at ON journal(created_at);
