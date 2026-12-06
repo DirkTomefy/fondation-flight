@@ -1,0 +1,14 @@
+{
+    "name": "coloc/depenses",
+    "description": "Partage des dépenses de colocation (Flight PHP)",
+    "require": {
+        "php": ">=8.1",
+        "flightphp/core": "^3.18"
+    },
+    "autoload": {
+        "psr-4": { "App\\": "app/" }
+    },
+    "scripts": {
+        "start": "php -S localhost:8000 -t public"
+    }
+}
