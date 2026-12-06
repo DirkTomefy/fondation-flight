@@ -8,7 +8,8 @@ use PDOException;
 class UserModel
 {
     private const DUMMY_HASH = '$2y$10$JoE3GwIeWkHlIWlDISdoie/kbHpXZYQMQ3jqIxOmNIgW1BCyH/LA6';
-
+    private const MAX_ATTEMPTS = 10;  
+    private const LOCK_MINUTES = 15;  
     
     public static function findByEmail(string $email)
     {
@@ -85,22 +86,57 @@ class UserModel
     }
 
 
-    /**
-     * TODO J1-06 : compter les échecs et refuser si le compte est bloqué (toujours null).
-     */
-    public static function authenticate(string $email, string $password)
+   public static function authenticate(string $email, string $password)
     {
         $user = self::findByEmail($email);
-
-        $hash = $user !== null ? (string) $user['password_hash'] : self::DUMMY_HASH;
-        $ok   = password_verify($password, $hash);
-
-        return ($ok && $user !== null) ? $user : null;
+ 
+        if ($user === null) {
+            password_verify($password, self::DUMMY_HASH);
+            return null;
+        }
+ 
+        $id = (int) $user['id'];
+ 
+        if (!empty($user['locked_until'])) {
+            if ($user['locked_until'] > self::now()) {
+                password_verify($password, self::DUMMY_HASH);
+                return null;
+            }
+            self::clearFailures($id);
+            $user['failed_attempts'] = 0;
+        }
+ 
+        if (password_verify($password, (string) $user['password_hash'])) {
+            if ((int) $user['failed_attempts'] > 0 || !empty($user['locked_until'])) {
+                self::clearFailures($id);
+            }
+            return $user;
+        }
+ 
+        self::recordFailure($id, (int) $user['failed_attempts']);
+        return null;
     }
 
   
     static function normalizeEmail(string $email): string
     {
         return mb_strtolower(trim($email));
+    }
+
+   private static function recordFailure(int $userId, int $previousAttempts): void
+    {
+        $attempts = $previousAttempts + 1;
+        $data     = ['failed_attempts' => $attempts];
+ 
+        if ($attempts >= self::MAX_ATTEMPTS) {
+            $data['locked_until'] = gmdate('Y-m-d H:i:s', time() + self::LOCK_MINUTES * 60);
+        }
+ 
+        Flight::db()->update('users', $data, 'id = ?', [$userId]);
+    }
+ 
+    private static function clearFailures(int $userId): void
+    {
+        Flight::db()->update('users', ['failed_attempts' => 0, 'locked_until' => null], 'id = ?', [$userId]);
     }
 }
