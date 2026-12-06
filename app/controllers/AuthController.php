@@ -38,7 +38,6 @@ class AuthController
             }
         }
 
-        // Erreur : on réaffiche le formulaire (jamais le mot de passe)
         Flight::response()->status(422);
         view('auth/register', [
             'errors' => $errors,
@@ -46,7 +45,7 @@ class AuthController
         ]);
     }
 
-    /** @return array<string,string> message par champ */
+   
     private function validate(string $name, string $email, string $password, string $confirm): array
     {
         $errors = [];
