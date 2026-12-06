@@ -4,10 +4,10 @@ namespace App\controllers;
 
 use App\models\UserModel;
 use Flight;
-use PDOException;
 
 class AuthController
 {
+
     public function showRegister(): void
     {
         view('auth/register', ['errors' => [], 'old' => []]);
@@ -18,56 +18,79 @@ class AuthController
         $data = Flight::request()->data;
 
         $name     = trim((string) ($data['name'] ?? ''));
-        $email    = mb_strtolower(trim((string) ($data['email'] ?? '')));
+        $email    = trim((string) ($data['email'] ?? ''));
         $password = (string) ($data['password'] ?? '');
         $confirm  = (string) ($data['password_confirm'] ?? '');
 
-        $errors = $this->validate($name, $email, $password, $confirm);
+        $result = UserModel::register($name, $email, $password, $confirm);
 
-        if (!$errors) {
-            try {
-                UserModel::create($name, $email, password_hash($password, PASSWORD_DEFAULT));
-
-                Flight::redirect('/login');
-                return;
-            } catch (PDOException $e) {
-                if ($e->getCode() !== '23000') {
-                    throw $e;
-                }
-                $errors['email'] = 'Cette adresse e-mail est déjà utilisée.';
-            }
+        if (!$result['errors']) {
+            // TODO J1-14F : flash('Compte créé, vous pouvez vous connecter.')
+            Flight::redirect('/login');
+            return;
         }
 
         Flight::response()->status(422);
         view('auth/register', [
-            'errors' => $errors,
-            'old'    => ['name' => $name, 'email' => $email],
+            'errors' => $result['errors'],
+            'old'    => ['name' => $name, 'email' => $email], // jamais le mot de passe
         ]);
     }
 
-   
-    private function validate(string $name, string $email, string $password, string $confirm): array
+
+    public function showLogin(): void
     {
-        $errors = [];
-
-        if ($name === '' || mb_strlen($name) > 80) {
-            $errors['name'] = 'Le nom est obligatoire (80 caractères maximum).';
+        if (!empty($_SESSION['user_id'])) {
+            Flight::redirect('/');
+            return;
         }
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150) {
-            $errors['email'] = 'Adresse e-mail invalide.';
-        } elseif (UserModel::findByEmail($email) !== null) {
-            $errors['email'] = 'Cette adresse e-mail est déjà utilisée.';
-        }
+        $expired = !empty($_SESSION['session_expired']);
+        unset($_SESSION['session_expired']);
 
-        if (strlen($password) < 8) {
-            $errors['password'] = 'Le mot de passe doit contenir au moins 8 caractères.';
-        } elseif (strlen($password) > 72) { // limite de bcrypt
-            $errors['password'] = 'Le mot de passe ne doit pas dépasser 72 caractères.';
-        } elseif ($password !== $confirm) {
-            $errors['password_confirm'] = 'Les deux mots de passe ne correspondent pas.';
-        }
+        view('auth/login', ['error' => null, 'old' => [], 'expired' => $expired]);
+    }
 
-        return $errors;
+   public function login(): void
+    {
+        $data     = Flight::request()->data;
+        $email    = trim((string) ($data['email'] ?? ''));
+        $password = (string) ($data['password'] ?? '');
+ 
+        $user = UserModel::authenticate($email, $password);
+ 
+        if ($user === null) {
+            $minutes = UserModel::lockMinutesLeft($email);
+ 
+            Flight::response()->status($minutes > 0 ? 429 : 401);
+            view('auth/login', [
+                'error'   => $minutes > 0
+                    ? 'Trop de tentatives : compte bloqué. Réessayez dans ' . $minutes . ' minute' . ($minutes > 1 ? 's' : '') . '.'
+                    : 'E-mail ou mot de passe incorrect.', 
+                'old'     => ['email' => $email],
+                'expired' => false,
+            ]);
+            return;
+        }
+ 
+        session_regenerate_id(true); 
+        $_SESSION['user_id']       = (int) $user['id'];
+        $_SESSION['user_name']     = (string) $user['name'];
+        $_SESSION['last_activity'] = time();
+ 
+        Flight::redirect('/');
+    }
+
+
+    public function logout(): void
+    {
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $p = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 3600, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
+        }
+        session_destroy();
+
+        Flight::redirect('/login');
     }
 }
