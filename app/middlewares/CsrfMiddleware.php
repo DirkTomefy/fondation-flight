@@ -1,5 +1,9 @@
 <?php
 // app/middlewares/CsrfMiddleware.php
+namespace App\middlewares;
+
+use Flight;
+
 /*
 ! Remarque pour Tsimbina :
 ! Pour un appel AJAX, ajoutez l'en-tête : fetch('/expenses/1', { method: 'POST', headers: { 'X-CSRF-Token': '<?= csrf_token() ?>' } });
@@ -40,7 +44,7 @@ class CsrfMiddleware
             ?? '';
 
         if (!is_string($sent) || !hash_equals($_SESSION[self::SESSION_KEY], $sent)) {
-            Flight::halt(419, 'Session expirée ou jeton CSRF invalide. Rechargez la page et réessayez.');
+            Flight::halt(403, 'Session expirée ou jeton CSRF invalide. Rechargez la page et réessayez.');
         }
     }
 
