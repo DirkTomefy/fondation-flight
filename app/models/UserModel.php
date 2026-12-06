@@ -8,7 +8,7 @@ use PDOException;
 class UserModel
 {
     private const DUMMY_HASH = '$2y$10$JoE3GwIeWkHlIWlDISdoie/kbHpXZYQMQ3jqIxOmNIgW1BCyH/LA6';
-    private const MAX_ATTEMPTS = 10;  
+    private const MAX_ATTEMPTS = 5;  
     private const LOCK_MINUTES = 15;  
     
     public static function findByEmail(string $email)
@@ -139,4 +139,20 @@ class UserModel
     {
         Flight::db()->update('users', ['failed_attempts' => 0, 'locked_until' => null], 'id = ?', [$userId]);
     }
+
+
+   
+    public static function lockMinutesLeft(string $email): int
+    {
+        $user = self::findByEmail($email);
+ 
+        if ($user === null || empty($user['locked_until']) || $user['locked_until'] <= self::now()) {
+            return 0;
+        }
+ 
+        $seconds = strtotime($user['locked_until'] . ' UTC') - time();
+ 
+        return max(1, (int) ceil($seconds / 60));
+    }
+ 
 }

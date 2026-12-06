@@ -51,31 +51,36 @@ class AuthController
         view('auth/login', ['error' => null, 'old' => [], 'expired' => $expired]);
     }
 
-    public function login(): void
+   public function login(): void
     {
         $data     = Flight::request()->data;
         $email    = trim((string) ($data['email'] ?? ''));
         $password = (string) ($data['password'] ?? '');
-
+ 
         $user = UserModel::authenticate($email, $password);
-
+ 
         if ($user === null) {
-            Flight::response()->status(401);
+            $minutes = UserModel::lockMinutesLeft($email);
+ 
+            Flight::response()->status($minutes > 0 ? 429 : 401);
             view('auth/login', [
-                'error'   => 'E-mail ou mot de passe incorrect.',
+                'error'   => $minutes > 0
+                    ? 'Trop de tentatives : compte bloqué. Réessayez dans ' . $minutes . ' minute' . ($minutes > 1 ? 's' : '') . '.'
+                    : 'E-mail ou mot de passe incorrect.', 
                 'old'     => ['email' => $email],
                 'expired' => false,
             ]);
             return;
         }
-
+ 
         session_regenerate_id(true); 
         $_SESSION['user_id']       = (int) $user['id'];
         $_SESSION['user_name']     = (string) $user['name'];
         $_SESSION['last_activity'] = time();
-
+ 
         Flight::redirect('/');
     }
+
 
     public function logout(): void
     {
